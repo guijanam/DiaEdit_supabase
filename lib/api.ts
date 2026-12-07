@@ -1,6 +1,7 @@
 import { getSupabase } from "@/lib/supabase";
 import { parsePostgresArray, toPostgresArray } from "@/lib/utils";
 import type { Office, Dia, OfficeArrayField } from "@/types";
+import type { TurnAnchor } from "@/lib/turn-order";
 
 export async function fetchOfficeList(): Promise<string[]> {
   const { data, error } = await getSupabase()
@@ -45,6 +46,34 @@ export async function updateOfficeField(
     .eq("office_name", officeName);
 
   if (error) throw error;
+}
+
+// 교번순서 한 칸을 고치기 직전, 서버의 최신 배열을 다시 읽는다(동시 수정 감지용).
+export async function fetchOfficeField(
+  officeName: string,
+  field: OfficeArrayField
+): Promise<string[]> {
+  const { data, error } = await getSupabase()
+    .from("office")
+    .select(field)
+    .eq("office_name", officeName)
+    .single();
+  if (error) throw error;
+  return parsePostgresArray((data as Record<string, unknown>)[field]);
+}
+
+// 이 교번순서(dia_turns_slot)를 쓰는 직원과 각자의 기준 근무번호.
+export async function fetchTurnAnchors(
+  officeName: string,
+  slot: 1 | 2
+): Promise<TurnAnchor[]> {
+  const { data, error } = await getSupabase()
+    .from("coworker_list")
+    .select("staff_id, staff_name, reference_shift")
+    .eq("office_name", officeName)
+    .eq("dia_turns_slot", slot);
+  if (error) throw error;
+  return (data || []) as TurnAnchor[];
 }
 
 export async function touchOfficeDiaUpdatedAt(officeName: string) {

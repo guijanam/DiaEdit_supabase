@@ -5,7 +5,14 @@ import { useAuth } from "@/lib/auth-context";
 import { Button } from "@/components/ui/button";
 import { Pencil } from "lucide-react";
 import { ArrayFieldEditor } from "@/components/dashboard/array-field-editor";
+import { TurnOrderEditor } from "@/components/dashboard/turn-order-editor";
+import type { TurnField } from "@/lib/turn-order";
 import type { OfficeArrayField } from "@/types";
+
+// 근무표 계산(get_schedule_by_range)에 쓰이는 교번순서는 한 칸씩 즉시 저장하는
+// 전용 편집기로, 나머지 목록은 일괄 편집기로 수정한다.
+const isTurnField = (f: OfficeArrayField): f is TurnField =>
+  f === "dia_turns1" || f === "dia_turns2";
 
 const FIELD_CONFIG: {
   field: OfficeArrayField;
@@ -92,7 +99,14 @@ export function OfficeInfoTab() {
         </div>
       ))}
 
-      {editingField && (
+      {editingField && isTurnField(editingField) && (
+        <TurnOrderEditor
+          field={editingField}
+          open
+          onClose={() => setEditingField(null)}
+        />
+      )}
+      {editingField && !isTurnField(editingField) && (
         <ArrayFieldEditor
           field={editingField}
           open={!!editingField}
