@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Pencil } from "lucide-react";
 import { ArrayFieldEditor } from "@/components/dashboard/array-field-editor";
 import { TurnOrderEditor } from "@/components/dashboard/turn-order-editor";
-import type { TurnField } from "@/lib/turn-order";
+import { turnValueColor, type TurnField } from "@/lib/turn-order";
 import type { OfficeArrayField } from "@/types";
 
 // 근무표 계산(get_schedule_by_range)에 쓰이는 교번순서는 한 칸씩 즉시 저장하는
@@ -75,7 +75,9 @@ export function OfficeInfoTab() {
                 officeInfo[field].map((item, index) => (
                   <div
                     key={index}
-                    className={`rounded-lg border px-3 py-2 text-sm font-medium ${color}`}
+                    className={`rounded-lg border px-3 py-2 text-sm font-medium ${
+                      (isTurnField(field) && turnValueColor(item)) || color
+                    }`}
                   >
                     <span className={`font-semibold ${badgeColor}`}>
                       {index + 1}.

@@ -14,6 +14,7 @@ import {
   validateElementValue,
   shiftFormatWarning,
   findBrokenAnchors,
+  turnValueColor,
 } from "@/lib/turn-order";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -306,7 +307,7 @@ export function TurnOrderEditor({ field, open, onClose }: TurnOrderEditorProps) 
               {arr.map((v, i) => (
                 <div
                   key={`${i}-${v}`}
-                  className={`rounded-md border p-1.5 flex flex-col gap-1 ${FIELD_COLORS[field]}`}
+                  className={`rounded-md border p-1.5 flex flex-col gap-1 ${turnValueColor(v) ?? FIELD_COLORS[field]}`}
                 >
                   <span className="text-xs text-muted-foreground">{i + 1}.</span>
                   <span className="font-mono text-sm truncate" title={v}>

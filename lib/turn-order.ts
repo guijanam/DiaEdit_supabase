@@ -124,3 +124,14 @@ export function findBrokenAnchors(
   }
   return [...broken.entries()].map(([shift, names]) => ({ shift, names }));
 }
+
+// 교번순서 칸의 배경색: "휴" → 빨강, "대" → 초록, "~" → 회색 (여러 개면 이 순서가 우선)
+export function turnValueColor(value: string): string | null {
+  if (value.includes("휴"))
+    return "bg-red-100 border-red-300 dark:bg-red-950 dark:border-red-800";
+  if (value.includes("대"))
+    return "bg-green-100 border-green-300 dark:bg-green-950 dark:border-green-800";
+  if (value.includes("~"))
+    return "bg-gray-200 border-gray-300 dark:bg-gray-800 dark:border-gray-700";
+  return null;
+}
