@@ -14,6 +14,13 @@
 
 export type TurnField = "dia_turns1" | "dia_turns2";
 
+// 같은 칸 편집기로 고치는 목록. dia_selects(교번선택)는 앱에서 기준 근무를
+// 고르는 선택지 목록이라 순서가 근무표를 만들지 않는다.
+export type CellEditField = TurnField | "dia_selects";
+
+export const isTurnField = (f: string): f is TurnField =>
+  f === "dia_turns1" || f === "dia_turns2";
+
 export const TURN_SLOT: Record<TurnField, 1 | 2> = {
   dia_turns1: 1,
   dia_turns2: 2,
@@ -77,7 +84,7 @@ export function describeOp(op: ElementOp, arr: string[]): string {
         ? `${op.index + 1}번 칸(${arr[op.index] ?? "-"})을 한 칸 앞으로 이동합니다.`
         : `${op.index + 1}번 칸(${arr[op.index] ?? "-"})을 한 칸 뒤로 이동합니다.`;
     case "replace":
-      return `교번순서 전체를 ${op.label} 교번순서(${op.values.length}칸)로 교체합니다.`;
+      return `전체를 ${op.label} 교번순서(${op.values.length}칸)로 교체합니다.`;
   }
 }
 

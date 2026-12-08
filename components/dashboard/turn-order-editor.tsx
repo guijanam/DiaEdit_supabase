@@ -7,7 +7,9 @@ import {
   type ElementOp,
   type TurnAnchor,
   type TurnField,
+  type CellEditField,
   TURN_SLOT,
+  isTurnField,
   applyElementOp,
   isDestructiveOp,
   describeOp,
@@ -36,27 +38,33 @@ import {
   Copy,
 } from "lucide-react";
 
-// 교번순서(기관사=dia_turns1, 차장=dia_turns2) 편집 창.
+// 교번순서(기관사=dia_turns1, 차장=dia_turns2)와 교번선택(dia_selects) 편집 창.
+// 교번선택은 순서가 근무표를 만들지 않으므로 직원 앵커·근무표 경고를 생략한다.
 // guijanam-dia_supervisor 의 교번 관리와 같은 방식으로, 한 칸 연산마다 즉시
 // 저장한다. 저장 직전 서버 배열을 다시 읽어 화면을 띄운 시점과 다르면
 // (supervisor 나 다른 관리자가 먼저 수정) 덮어쓰지 않는다.
 
-const FIELD_LABELS: Record<TurnField, string> = {
+const FIELD_LABELS: Record<CellEditField, string> = {
   dia_turns1: "기관사",
   dia_turns2: "차장",
+  dia_selects: "교번선택",
 };
 
-const FIELD_COLORS: Record<TurnField, string> = {
+const FIELD_COLORS: Record<CellEditField, string> = {
   dia_turns1:
     "bg-blue-50 border-blue-200 dark:bg-blue-950 dark:border-blue-800",
   dia_turns2:
     "bg-green-50 border-green-200 dark:bg-green-950 dark:border-green-800",
+  dia_selects:
+    "bg-indigo-50 border-indigo-200 dark:bg-indigo-950 dark:border-indigo-800",
 };
 
-// 기관사↔차장 교번순서는 서로 같거나 거의 같은 경우가 많아 불러오기를 허용
-const COPY_SOURCE: Record<TurnField, TurnField> = {
+// 기관사↔차장 교번순서는 서로 같거나 거의 같은 경우가 많아 불러오기를 허용.
+// 교번선택은 보통 기관사 교번순서의 근무번호로 채운다.
+const COPY_SOURCE: Record<CellEditField, TurnField> = {
   dia_turns1: "dia_turns2",
   dia_turns2: "dia_turns1",
+  dia_selects: "dia_turns1",
 };
 
 const MAX_NAMES = 10;
@@ -68,7 +76,7 @@ function formatNames(names: string[]): string {
 }
 
 interface TurnOrderEditorProps {
-  field: TurnField;
+  field: CellEditField;
   open: boolean;
   onClose: () => void;
 }
@@ -77,6 +85,8 @@ export function TurnOrderEditor({ field, open, onClose }: TurnOrderEditorProps) 
   const { officeInfo, officeName, reloadData } = useAuth();
   const label = FIELD_LABELS[field];
   const sourceField = COPY_SOURCE[field];
+  const isTurn = isTurnField(field);
+  const listName = isTurn ? "교번순서" : "교번선택";
 
   const [arr, setArr] = useState<string[]>(() => [...(officeInfo?.[field] || [])]);
   // 낙관적 동시성 기준: 화면에 띄운 시점의 서버 배열
@@ -84,7 +94,7 @@ export function TurnOrderEditor({ field, open, onClose }: TurnOrderEditorProps) 
     ...(officeInfo?.[field] || []),
   ]);
   const [anchors, setAnchors] = useState<TurnAnchor[]>([]);
-  const [anchorsLoading, setAnchorsLoading] = useState(true);
+  const [anchorsLoading, setAnchorsLoading] = useState(isTurn);
 
   const [pendingOp, setPendingOp] = useState<ElementOp | null>(null);
   const [draftOp, setDraftOp] = useState<ElementOp | null>(null);
@@ -102,7 +112,9 @@ export function TurnOrderEditor({ field, open, onClose }: TurnOrderEditorProps) 
       try {
         const [fresh, anchorRows] = await Promise.all([
           api.fetchOfficeField(officeName, field),
-          api.fetchTurnAnchors(officeName, TURN_SLOT[field]),
+          isTurnField(field)
+            ? api.fetchTurnAnchors(officeName, TURN_SLOT[field])
+            : Promise.resolve([]),
         ]);
         if (!active) return;
         setArr(fresh);
@@ -110,7 +122,7 @@ export function TurnOrderEditor({ field, open, onClose }: TurnOrderEditorProps) 
         setAnchors(anchorRows);
       } catch (e) {
         if (active)
-          setError(e instanceof Error ? e.message : "교번순서 로딩 실패");
+          setError(e instanceof Error ? e.message : "목록 로딩 실패");
       } finally {
         if (active) setAnchorsLoading(false);
       }
@@ -146,7 +158,7 @@ export function TurnOrderEditor({ field, open, onClose }: TurnOrderEditorProps) 
         setPendingOp(null);
         setChanged(true);
         setError(
-          "다른 곳에서 이 교번순서를 먼저 수정했습니다. 최신 순서로 새로 불러왔으니 다시 시도하세요."
+          `다른 곳에서 이 ${listName}을 먼저 수정했습니다. 최신 순서로 새로 불러왔으니 다시 시도하세요.`
         );
         return;
       }
@@ -159,7 +171,7 @@ export function TurnOrderEditor({ field, open, onClose }: TurnOrderEditorProps) 
       setSnapshot(nextArr);
       setPendingOp(null);
       setChanged(true);
-      const shiftNote = isDestructiveOp(op)
+      const shiftNote = isTurn && isDestructiveOp(op)
         ? " 이후 근무표가 바뀝니다."
         : "";
       setDone(`${describeOp(op, freshArr)}${shiftNote}`);
@@ -174,6 +186,12 @@ export function TurnOrderEditor({ field, open, onClose }: TurnOrderEditorProps) 
   const requestOp = (op: ElementOp) => {
     setError(null);
     setDone(null);
+    // 교번선택은 근무표와 무관: 삭제·전체 교체만 확인하고 나머지는 바로 저장
+    if (!isTurn) {
+      if (op.kind === "delete" || op.kind === "replace") setPendingOp(op);
+      else void doApplyOp(op);
+      return;
+    }
     const broken = findBrokenAnchors(applyElementOp(arr, op), anchors);
     // 앵커 소실 없는 순수 rename 은 확인 없이 저장한다.
     // 130칸 순환의 한 칸 변경까지 확인 창으로 막으면 경고를 무시하는 습관이 생긴다.
@@ -237,19 +255,19 @@ export function TurnOrderEditor({ field, open, onClose }: TurnOrderEditorProps) 
         showCloseButton={false}
       >
         <DialogHeader>
-          <DialogTitle>{label} 교번순서 수정</DialogTitle>
+          <DialogTitle>{isTurn ? `${label} 교번순서 수정` : "교번선택 수정"}</DialogTitle>
           <DialogDescription>
-            순서 자체가 근무표를 만듭니다. 칸을 삽입·삭제·이동하면 이 교번을
-            쓰는 직원 전원의 근무표가 이후로 한 칸씩 밀립니다. 조작마다 바로
-            저장되고 되돌리기가 없으니, 위험한 편집 전에는 &quot;현재 순서
-            복사&quot;로 백업하세요.
+            {isTurn
+              ? "순서 자체가 근무표를 만듭니다. 칸을 삽입·삭제·이동하면 이 교번을 쓰는 직원 전원의 근무표가 이후로 한 칸씩 밀립니다. 조작마다 바로 저장되고 되돌리기가 없으니, 위험한 편집 전에는 \"현재 순서 복사\"로 백업하세요."
+              : "앱에서 기준 근무를 고를 때 보이는 선택지 목록입니다. 조작마다 바로 저장되고 되돌리기가 없으니, 큰 편집 전에는 \"현재 순서 복사\"로 백업하세요."}
           </DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">
-            {arr.length}칸 ·{" "}
-            {anchorsLoading ? "직원 확인 중..." : `직원 ${anchors.length}명 사용중`}
+            {arr.length}칸
+            {isTurn &&
+              (anchorsLoading ? " · 직원 확인 중..." : ` · 직원 ${anchors.length}명 사용중`)}
           </p>
           <div className="flex flex-wrap items-center gap-1">
             <Button variant="outline" size="sm" onClick={copyOrder}>
@@ -299,7 +317,7 @@ export function TurnOrderEditor({ field, open, onClose }: TurnOrderEditorProps) 
 
           {arr.length === 0 ? (
             <p className="text-muted-foreground text-sm text-center py-6">
-              교번순서가 비어 있습니다. &quot;맨 앞에 삽입&quot;으로 첫 칸을
+              {listName}이 비어 있습니다. &quot;맨 앞에 삽입&quot;으로 첫 칸을
               추가하세요.
             </p>
           ) : (
@@ -386,7 +404,15 @@ export function TurnOrderEditor({ field, open, onClose }: TurnOrderEditorProps) 
               {draftOp?.kind === "rename" ? "근무번호 수정" : "근무번호 삽입"}
             </DialogTitle>
             <DialogDescription>
-              {draftOp?.kind === "rename"
+              {!isTurn
+                ? draftOp?.kind === "rename"
+                  ? `${draftOp.index + 1}번 칸의 근무번호를 바꿉니다.`
+                  : draftOp?.kind === "insert"
+                    ? draftOp.index === 0
+                      ? "맨 앞에 새 칸을 넣습니다."
+                      : `${draftOp.index}번 칸 뒤에 새 칸을 넣습니다.`
+                    : null
+                : draftOp?.kind === "rename"
                 ? `${draftOp.index + 1}번 칸의 근무번호를 바꿉니다. 순환 중 이 한 칸만 바뀝니다.`
                 : draftOp?.kind === "insert"
                   ? draftOp.index === 0
@@ -437,7 +463,9 @@ export function TurnOrderEditor({ field, open, onClose }: TurnOrderEditorProps) 
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle className="text-destructive">근무표 변경 확인</DialogTitle>
+            <DialogTitle className="text-destructive">
+              {isTurn ? "근무표 변경 확인" : "교번선택 변경 확인"}
+            </DialogTitle>
             <DialogDescription>
               {pendingOp ? describeOp(pendingOp, arr) : null}
             </DialogDescription>

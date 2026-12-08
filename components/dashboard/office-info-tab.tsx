@@ -6,13 +6,17 @@ import { Button } from "@/components/ui/button";
 import { Pencil } from "lucide-react";
 import { ArrayFieldEditor } from "@/components/dashboard/array-field-editor";
 import { TurnOrderEditor } from "@/components/dashboard/turn-order-editor";
-import { turnValueColor, type TurnField } from "@/lib/turn-order";
+import {
+  isTurnField,
+  turnValueColor,
+  type CellEditField,
+} from "@/lib/turn-order";
 import type { OfficeArrayField } from "@/types";
 
-// 근무표 계산(get_schedule_by_range)에 쓰이는 교번순서는 한 칸씩 즉시 저장하는
-// 전용 편집기로, 나머지 목록은 일괄 편집기로 수정한다.
-const isTurnField = (f: OfficeArrayField): f is TurnField =>
-  f === "dia_turns1" || f === "dia_turns2";
+// 교번순서(근무표 계산에 쓰임)와 교번선택은 한 칸씩 즉시 저장하는 칸 편집기로,
+// 나머지 목록은 일괄 편집기로 수정한다.
+const isCellEditField = (f: OfficeArrayField): f is CellEditField =>
+  isTurnField(f) || f === "dia_selects";
 
 const FIELD_CONFIG: {
   field: OfficeArrayField;
@@ -76,7 +80,7 @@ export function OfficeInfoTab() {
                   <div
                     key={index}
                     className={`rounded-lg border px-3 py-2 text-sm font-medium ${
-                      (isTurnField(field) && turnValueColor(item)) || color
+                      (isCellEditField(field) && turnValueColor(item)) || color
                     }`}
                   >
                     <span className={`font-semibold ${badgeColor}`}>
@@ -101,14 +105,14 @@ export function OfficeInfoTab() {
         </div>
       ))}
 
-      {editingField && isTurnField(editingField) && (
+      {editingField && isCellEditField(editingField) && (
         <TurnOrderEditor
           field={editingField}
           open
           onClose={() => setEditingField(null)}
         />
       )}
-      {editingField && !isTurnField(editingField) && (
+      {editingField && !isCellEditField(editingField) && (
         <ArrayFieldEditor
           field={editingField}
           open={!!editingField}
