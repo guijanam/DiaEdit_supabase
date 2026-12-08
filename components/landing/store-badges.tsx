@@ -68,8 +68,8 @@ export function StoreBadges({ size = "default", className }: StoreBadgesProps) {
         <Image
           src="/badges/google-play.png"
           alt="Google Play에서 다운로드"
-          width={580}
-          height={170}
+          width={598}
+          height={200}
           className={cn("w-auto", badgeHeight)}
         />
       </a>
